@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"os/exec"
 	"strings"
 	"sync"
 
@@ -37,6 +38,7 @@ type FileSearchModel struct {
 	directoryInput  textinput.Model
 	focusedInput    int // 0 for pattern, 1 for directory
 	results         []string
+	selectedIndex   int // Index of selected result
 	resultsMutex    sync.Mutex
 	searching       bool
 	totalFiles      int
@@ -94,6 +96,31 @@ func (m *FileSearchModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "ctrl+c", "esc":
 			return m, tea.Quit
 
+		case "up", "k":
+			if m.selectedIndex > 0 {
+				m.selectedIndex--
+			}
+			return m, nil
+
+		case "down", "j":
+			m.resultsMutex.Lock()
+			maxIdx := len(m.results) - 1
+			m.resultsMutex.Unlock()
+			if m.selectedIndex < maxIdx {
+				m.selectedIndex++
+			}
+			return m, nil
+
+		case "enter":
+			m.resultsMutex.Lock()
+			if m.selectedIndex >= 0 && m.selectedIndex < len(m.results) {
+				filePath := m.results[m.selectedIndex]
+				m.resultsMutex.Unlock()
+				return m, openFile(filePath)
+			}
+			m.resultsMutex.Unlock()
+			return m, nil
+
 		case "tab":
 			// Switch focus between inputs
 			if m.focusedInput == 0 {
@@ -118,6 +145,7 @@ func (m *FileSearchModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if len(m.results) > m.maxResults {
 			m.results = m.results[:m.maxResults]
 		}
+		m.selectedIndex = 0 // Reset selection to first result
 		m.searching = false
 		m.resultsMutex.Unlock()
 		return m, nil
@@ -181,6 +209,7 @@ func (m *FileSearchModel) startSearch() tea.Cmd {
 	// Clear previous results
 	m.resultsMutex.Lock()
 	m.results = []string{}
+	m.selectedIndex = 0
 	m.searching = true
 	m.resultsMutex.Unlock()
 
@@ -263,7 +292,12 @@ func (m *FileSearchModel) View() string {
 				b.WriteString(m.styles.Stats.Render(fmt.Sprintf("\n... and %d more", len(results)-displayLimit)))
 				break
 			}
-			b.WriteString(m.styles.Result.Render(result))
+			// Highlight selected result
+			if i == m.selectedIndex {
+				b.WriteString(m.styles.Highlight.Render("→ " + result))
+			} else {
+				b.WriteString(m.styles.Result.Render("  " + result))
+			}
 			b.WriteString("\n")
 		}
 	} else if m.patternInput.Value() != "" && !m.searching {
@@ -273,7 +307,22 @@ func (m *FileSearchModel) View() string {
 
 	// Help
 	b.WriteString("\n")
-	b.WriteString(m.styles.Stats.Render("Tab: Switch fields | Esc: Quit"))
+	b.WriteString(m.styles.Stats.Render("↑/↓: Navigate | Enter: Open | Tab: Switch fields | Esc: Quit"))
 
 	return b.String()
+}
+
+// openFile opens a file with the system's default application
+func openFile(path string) tea.Cmd {
+	return func() tea.Msg {
+		var cmd *exec.Cmd
+		// Windows uses 'start', but we need to use 'cmd /c start' to handle paths with spaces
+		cmd = exec.Command("cmd", "/c", "start", "", path)
+		
+		err := cmd.Start()
+		if err != nil {
+			fmt.Printf("Error opening file: %v\n", err)
+		}
+		return nil
+	}
 }
