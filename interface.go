@@ -36,9 +36,9 @@ type FileSearchModel struct {
 	styles          *Styles
 	patternInput    textinput.Model
 	directoryInput  textinput.Model
-	focusedInput    int // 0 for pattern, 1 for directory
+	focusedInput    int
 	results         []string
-	selectedIndex   int // Index of selected result
+	selectedIndex   int 
 	resultsMutex    sync.Mutex
 	searching       bool
 	totalFiles      int
@@ -96,13 +96,13 @@ func (m *FileSearchModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "ctrl+c", "esc":
 			return m, tea.Quit
 
-		case "up", "k":
+		case "up":
 			if m.selectedIndex > 0 {
 				m.selectedIndex--
 			}
 			return m, nil
 
-		case "down", "j":
+		case "down":
 			m.resultsMutex.Lock()
 			maxIdx := len(m.results) - 1
 			m.resultsMutex.Unlock()
